@@ -14,6 +14,6 @@ Give it the earliest image of your time series (the smallest features). Output, 
 Options: `--phase-value V` (the pixel value of your phase) or `--threshold T` for greyscale;
 `--blur S` if your images are blurred (Gaussian sigma in pixels). Boolean `.npy` masks also work.
 
-**What SAFE meant in testing:** in 81 held-out cases, 95% were within 0.01 of the answer from
-full-resolution images. See RESULTS.md. It is a resolution check only; it does not segment
+**What SAFE meant in testing:** in 70 held-out simulation cases called SAFE, 94% were within 0.01
+of the answer from full-resolution images. See RESULTS.md. It is a resolution check only; it does not segment
 images or check noise, sample size or the physics. A working guide, not a standard.
