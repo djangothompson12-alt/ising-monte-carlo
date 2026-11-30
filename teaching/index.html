@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domain Growth Lab</title>
+<meta name="description" content="A no-install classroom simulation of how order appears in a cooling magnet and a separating alloy, with Boltzmann factors, entropy bookkeeping and a camera-resolution check.">
+<style>
+  :root {
+    --bg: #f6f5f1;
+    --panel: #ffffff;
+    --ink: #1b1d21;
+    --muted: #59606b;
+    --line: #dcd9d1;
+    --accent: #1f4e79;
+    --accent-ink: #ffffff;
+    --soft: #f0efe9;
+    --warn: #a63603;
+    --warn-bg: #fff0e4;
+    --ok: #2b6e2f;
+    --ok-bg: #e8f3e8;
+    --plot-true: #1f4e79;
+    --plot-cam: #c2581b;
+    --plot-guide: #7d838c;
+    --plot-grid: #ebe9e3;
+    --plot-band: rgba(194, 88, 27, 0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171b;
+      --panel: #1e2126;
+      --ink: #e7e8eb;
+      --muted: #a3a9b3;
+      --line: #343840;
+      --accent: #86b6e4;
+      --accent-ink: #0d1620;
+      --soft: #262a30;
+      --warn: #f2a36e;
+      --warn-bg: #3a2619;
+      --ok: #8fd19a;
+      --ok-bg: #1c3222;
+      --plot-true: #86b6e4;
+      --plot-cam: #f2a36e;
+      --plot-guide: #8f959e;
+      --plot-grid: #2b2f36;
+      --plot-band: rgba(242, 163, 110, 0.12);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15171b;
+    --panel: #1e2126;
+    --ink: #e7e8eb;
+    --muted: #a3a9b3;
+    --line: #343840;
+    --accent: #86b6e4;
+    --accent-ink: #0d1620;
+    --soft: #262a30;
+    --warn: #f2a36e;
+    --warn-bg: #3a2619;
+    --ok: #8fd19a;
+    --ok-bg: #1c3222;
+    --plot-true: #86b6e4;
+    --plot-cam: #f2a36e;
+    --plot-guide: #8f959e;
+    --plot-grid: #2b2f36;
+    --plot-band: rgba(242, 163, 110, 0.12);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+  header h1 { font-size: 1.55rem; margin: 0 0 4px; line-height: 1.25; }
+  header p { margin: 0 0 6px; color: var(--muted); max-width: 70ch; }
+  .layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 18px;
+    margin-top: 16px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .panel + .panel { margin-top: 14px; }
+  h2 {
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 10px;
+  }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { flex: 1 1 0; min-width: 0; }
+  button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--soft);
+    color: var(--ink);
+    cursor: pointer;
+    min-height: 40px;
+  }
+  button:hover { filter: brightness(0.97); }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"], button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .control { margin: 12px 0; }
+  .control label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.9rem; margin-bottom: 4px; }
+  .control .val { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .hint { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .row button { flex: 1 1 auto; }
+  .views {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 560px) { .views { grid-template-columns: 1fr; } }
+  .view figcaption { font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+  .view figure { margin: 0; }
+  canvas.lattice {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--soft);
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .tile { background: var(--soft); border-radius: 7px; padding: 7px 10px; }
+  .tile .k { font-size: 0.74rem; color: var(--muted); }
+  .tile .v { font-size: 1.08rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; font-size: 0.78rem; padding: 2px 8px; border-radius: 999px; margin-top: 3px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 760px) { .charts { grid-template-columns: 1fr; } }
+  .chart { width: 100%; height: 240px; display: block; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+  .sw { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+  details { border-top: 1px solid var(--line); padding: 8px 0; }
+  details:first-of-type { border-top: 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p, details ol, details ul { margin: 6px 0; max-width: 75ch; }
+  details li { margin: 3px 0; }
+  .setup { margin-top: 6px; }
+  .note {
+    border-left: 4px solid var(--accent);
+    background: var(--soft);
+    padding: 8px 12px;
+    border-radius: 0 7px 7px 0;
+    font-size: 0.9rem;
+  }
+  footer { margin-top: 22px; color: var(--muted); font-size: 0.84rem; max-width: 85ch; }
+  footer p { margin: 6px 0; }
+  a { color: var(--accent); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .theme-toggle { float: right; min-height: 34px; padding: 4px 10px; font-size: 0.82rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <button class="theme-toggle" id="themeBtn" type="button" aria-label="Switch colour theme">Theme</button>
+    <h1>Domain Growth Lab</h1>
+    <p>Watch order appear when a magnet or an alloy is cooled suddenly. Every square is one atom.
+      The computer picks atoms at random and uses the Boltzmann factor to decide whether each change happens.
+      Nothing else is programmed in.</p>
+  </header>
+
+  <div class="layout">
+    <!-- ===== Controls ===== -->
+    <div>
+      <div class="panel">
+        <h2>What to simulate</h2>
+        <div class="seg" role="group" aria-label="Material">
+          <button type="button" id="modeMagnet" aria-pressed="true">Magnet<br><small>atoms flip</small></button>
+          <button type="button" id="modeAlloy" aria-pressed="false">Alloy<br><small>atoms swap</small></button>
+        </div>
+        <div class="hint" id="modeHint"></div>
+
+        <div class="control">
+          <label for="tSlider"><span>Temperature, as a fraction of T<sub>c</sub></span> <span class="val" id="tVal">0.60</span></label>
+          <input type="range" id="tSlider" min="0.2" max="2.0" step="0.05" value="0.6">
+          <div class="hint">T<sub>c</sub> is the critical temperature, about 2.27&nbsp;J/k<sub>B</sub> for this lattice. Below it, order wins.</div>
+        </div>
+
+        <div class="control" id="cControl">
+          <label for="cSlider">Fraction of orange atoms <span class="val" id="cVal">0.50</span></label>
+          <input type="range" id="cSlider" min="0.15" max="0.5" step="0.05" value="0.5">
+          <div class="hint">Alloy only. Takes effect on the next quench.</div>
+        </div>
+
+        <div class="control">
+          <label for="sizeSel">Lattice size <span class="val" id="sizeVal">96 × 96</span></label>
+          <input type="range" id="sizeSel" min="0" max="2" step="1" value="1" aria-valuetext="96 by 96">
+          <div class="hint">Bigger lattices run slower. Changing size starts a new quench.</div>
+        </div>
+
+        <div class="control">
+          <label for="speedSel">Speed <span class="val" id="speedVal">slow</span></label>
+          <input type="range" id="speedSel" min="0" max="4" step="1" value="1">
+        </div>
+
+        <div class="row">
+          <button type="button" class="primary" id="quenchBtn">Quench (restart hot)</button>
+        </div>
+        <div class="row">
+          <button type="button" id="pauseBtn">Pause</button>
+          <button type="button" id="stepBtn">One sweep</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Camera resolution</h2>
+        <p class="hint" style="margin-top:0">A real microscope image has pixels bigger than atoms. Each camera pixel averages a k&nbsp;×&nbsp;k block of atoms, then is coloured by the majority.</p>
+        <div class="seg" role="group" aria-label="Camera pixel size">
+          <button type="button" data-k="1" aria-pressed="false">1×</button>
+          <button type="button" data-k="2" aria-pressed="false">2×</button>
+          <button type="button" data-k="4" aria-pressed="true">4×</button>
+          <button type="button" data-k="8" aria-pressed="false">8×</button>
+        </div>
+        <div class="row">
+          <label style="font-size:0.88rem; display:flex; gap:6px; align-items:center;">
+            <input type="checkbox" id="greyBox"> Show the grey average before the majority step
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Main ===== -->
+    <div>
+      <div class="panel">
+        <div class="views">
+          <div class="view"><figure>
+            <figcaption>What is really there (one square = one atom)</figcaption>
+            <canvas class="lattice" id="trueCanvas" width="96" height="96" role="img" aria-label="Simulated lattice"></canvas>
+          </figure></div>
+          <div class="view"><figure>
+            <figcaption id="camCaption">What a 4× coarser camera sees</figcaption>
+            <canvas class="lattice" id="camCanvas" width="24" height="24" role="img" aria-label="Coarse camera view of the lattice"></canvas>
+          </figure></div>
+        </div>
+
+        <div class="tiles" aria-live="off">
+          <div class="tile"><div class="k">Time (Monte Carlo sweeps)</div><div class="v" id="oT">0</div></div>
+          <div class="tile"><div class="k">Energy per atom (J)</div><div class="v" id="oE">—</div></div>
+          <div class="tile"><div class="k">True domain size (atoms)</div><div class="v" id="oL">—</div></div>
+          <div class="tile"><div class="k">Size the camera reads</div><div class="v" id="oLc">—</div></div>
+          <div class="tile"><div class="k">Camera pixels per domain</div><div class="v" id="oPx">—</div><span class="badge ok" id="oPxBadge">—</span></div>
+          <div class="tile"><div class="k">Growth exponent, true / camera</div><div class="v" id="oN">—</div><div class="hint" id="oNnote"></div></div>
+        </div>
+      </div>
+
+      <div class="charts">
+        <div class="panel">
+          <h2>Domain size vs time (log–log)</h2>
+          <canvas class="chart" id="growthChart" role="img" aria-label="Log-log graph of domain size against time"></canvas>
+          <div class="legend">
+            <span><span class="sw" style="background:var(--plot-true)"></span>true size</span>
+            <span id="legCam"><span class="sw" style="background:var(--plot-cam)"></span>camera reading</span>
+            <span><span class="sw" style="background:var(--plot-guide)"></span>slopes ½ and ⅓</span>
+            <span><span class="sw" style="background:var(--plot-band); height:10px"></span>under 2 camera pixels</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Energy per atom vs time</h2>
+          <canvas class="chart" id="energyChart" role="img" aria-label="Graph of energy per atom against time"></canvas>
+          <div class="legend"><span>Log time axis. The energy only counts unlike neighbours, so it is a wall counter.</span></div>
+        </div>
+      </div>
+
+      <div class="charts">
+        <div class="panel">
+          <h2>Boltzmann factor check</h2>
+          <p class="hint" style="margin-top:0">A move that raises the energy by ΔE is accepted with probability e<sup>−ΔE/k<sub>B</sub>T</sup>. Downhill moves always happen. Compare the prediction with what the simulation actually did.</p>
+          <table>
+            <thead><tr><th>Uphill step ΔE</th><th>Predicted e<sup>−ΔE/kT</sup></th><th>Measured</th><th>Tries</th></tr></thead>
+            <tbody>
+              <tr><td>4 J</td><td id="b4p">—</td><td id="b4m">—</td><td id="b4n">0</td></tr>
+              <tr><td>8 J</td><td id="b8p">—</td><td id="b8m">—</td><td id="b8n">0</td></tr>
+            </tbody>
+          </table>
+          <div class="hint">Counts reset when you change temperature or quench.</div>
+        </div>
+        <div class="panel">
+          <h2>Entropy bookkeeping</h2>
+          <p class="hint" style="margin-top:0">The lattice becomes more ordered, so its own entropy falls. The heat it gives out raises the entropy of the surroundings by Q/T.</p>
+          <table>
+            <tbody>
+              <tr><td>Entropy given to surroundings, Q/T</td><td id="sSurr">—</td></tr>
+              <tr><td>Most entropy the lattice could have lost</td><td id="sSys">—</td></tr>
+              <tr><td>Total change is at least</td><td id="sTot">—</td></tr>
+            </tbody>
+          </table>
+          <div class="hint">In units of k<sub>B</sub> per atom.</div>
+          <div class="hint" id="sVerdict"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Guided activities ===== -->
+  <div class="panel" style="margin-top:18px">
+    <h2>Guided activities</h2>
+    <p class="note">Each <strong>Set up</strong> button chooses the settings and starts a fresh quench. Write your prediction down before you press it.</p>
+
+    <details open>
+      <summary>1. Order from disorder (5 min)</summary>
+      <p>A magnet starts hot, with every atom's spin pointing up or down at random. It is suddenly cooled to 0.6&nbsp;T<sub>c</sub>.</p>
+      <ol>
+        <li>Predict: will the picture stay random, become all one colour at once, or something else?</li>
+        <li>Run it. Describe what happens in one sentence. What happens to the energy?</li>
+        <li>Why does the energy fall as the patches (called <em>domains</em>) grow? Hint: only atoms next to a different colour cost energy.</li>
+      </ol>
+      <button type="button" class="setup" data-setup="magnet,0.6,0.5,1">Set up activity 1</button>
+    </details>
+
+    <details>
+      <summary>2. Above and below the critical temperature (5 min)</summary>
+      <ol>
+        <li>Run the magnet at 1.5&nbsp;T<sub>c</sub>. Then 1.0&nbsp;T<sub>c</sub>. Then 0.6&nbsp;T<sub>c</sub>.</li>
+        <li>Which runs make domains that keep growing? Which stay speckled?</li>
+        <li>Near 1.0&nbsp;T<sub>c</sub> the patches come in every size. Why might that make T<sub>c</sub> special?</li>
+      </ol>
+      <button type="button" class="setup" data-setup="magnet,1.5,0.5,1">Set up at 1.5 Tc</button>
+    </details>
+
+    <details>
+      <summary>3. Test the Boltzmann factor (10 min)</summary>
+      <ol>
+        <li>Set the temperature to 0.8&nbsp;T<sub>c</sub>, so T&nbsp;≈&nbsp;1.82&nbsp;J/k<sub>B</sub>. Calculate e<sup>−4J/kT</sup> and e<sup>−8J/kT</sup> by hand.</li>
+        <li>Run for a while and compare your numbers with the <em>Predicted</em> and <em>Measured</em> columns.</li>
+        <li>Why does the 8&nbsp;J row need many more tries before the measured value settles?</li>
+        <li>Halve the temperature. By what factor does each acceptance chance change? Why is the 8&nbsp;J change bigger?</li>
+      </ol>
+      <button type="button" class="setup" data-setup="magnet,0.8,0.5,1">Set up activity 3</button>
+    </details>
+
+    <details>
+      <summary>4. Magnet or alloy: which coarsens faster? (10 min)</summary>
+      <p>In a magnet an atom can simply flip. In an alloy the number of each kind of atom is fixed, so atoms can only <em>swap places</em> with a neighbour. To grow, an orange region has to pull atoms in from far away.</p>
+      <ol>
+        <li>Predict: will the alloy coarsen faster, slower or at the same rate as the magnet?</li>
+        <li>Run each at 0.6&nbsp;T<sub>c</sub> for a few thousand sweeps. Read the true growth exponent once it appears.</li>
+        <li>Theory says domain size grows like t<sup>1/2</sup> for the magnet and t<sup>1/3</sup> for the alloy at long times. How close do you get? A short run on a small lattice often reads lower, so say how confident you are.</li>
+      </ol>
+      <button type="button" class="setup" data-setup="magnet,0.6,0.5,1">Set up magnet</button>
+      <button type="button" class="setup" data-setup="alloy,0.6,0.5,1">Set up alloy</button>
+    </details>
+
+    <details>
+      <summary>5. Does ordering break the second law? (10 min)</summary>
+      <p>The second law says the total entropy of an isolated system never falls. Yet the lattice gets more ordered.</p>
+      <ol>
+        <li>Run the alloy at 0.6&nbsp;T<sub>c</sub> and watch the entropy panel.</li>
+        <li>The starting random mix has entropy −[c&nbsp;ln&nbsp;c + (1−c)&nbsp;ln(1−c)] per atom, in units of k<sub>B</sub>. Check the panel's middle number for c&nbsp;=&nbsp;0.5.</li>
+        <li>Explain why the total entropy still goes up. Link it to ΔS<sub>total</sub> = ΔS<sub>system</sub> + ΔS<sub>surroundings</sub> and ΔS<sub>surroundings</sub> = −ΔH/T.</li>
+        <li>Now try 1.0&nbsp;T<sub>c</sub>. Why can this simple bound no longer prove the result?</li>
+      </ol>
+      <button type="button" class="setup" data-setup="alloy,0.6,0.5,1">Set up activity 5</button>
+    </details>
+
+    <details>
+      <summary>6. How sharp does a camera need to be? (10 min, extension)</summary>
+      <p>Scientists measure how fast real alloys coarsen from microscope images. If the pixels are too big, the measured growth can be wrong.</p>
+      <ol>
+        <li>Run the magnet with the 4× camera. Watch the <em>camera pixels per domain</em> tile and the two curves on the log–log graph.</li>
+        <li>While domains are smaller than about 2 camera pixels (shaded band), how does the camera's reading compare with the truth?</li>
+        <li>Once domains are several pixels across, do the two slopes agree?</li>
+        <li>Try 8×. Write a rule of thumb for how many pixels a domain needs.</li>
+      </ol>
+      <button type="button" class="setup" data-setup="magnet,0.6,0.5,4">Set up activity 6</button>
+    </details>
+  </div>
+
+  <footer>
+    <p><strong>What this is and isn't.</strong> One run on a small lattice, with a simple size measure: the number of atoms divided by the number of unlike-neighbour pairs, which is roughly the distance between domain walls. Lone atoms surrounded by the other colour are ignored for this, because they are thermal jiggles or dissolved atoms rather than domains. The energy still counts them.
+      It is built for seeing the ideas, not for research numbers. The research version uses seeded repeat runs and a correlation-based length, so its numbers differ.</p>
+    <p><strong>How it was made.</strong> Written by Django Thompson with an AI assistant (Claude) writing most of the code.
+      Automated tests check the energy-change rules against a brute-force recount and check that the alloy keeps its atom count exactly.
+      Source and the research project: <a href="https://github.com/djangothompson12-alt/ising-monte-carlo">github.com/djangothompson12-alt/ising-monte-carlo</a>. MIT licence.</p>
+    <p>Works offline: save this page and open it in any modern browser. No install, no sign-in, no data leaves the device.</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------- Physics core ----------------
+  // 2D square-lattice Ising model, J = kB = 1, periodic boundaries.
+  // Magnet: Metropolis single-spin flips (non-conserved, "Model A").
+  // Alloy:  Metropolis Kawasaki nearest-neighbour swaps (conserved, "Model B").
+  var TC = 2 / Math.log(1 + Math.SQRT2);
+  var OFF = 24; // acceptance table offset: dE in [-24, 24]
+
+  var sim = {
+    mode: "magnet", ratio: 0.6, c: 0.5, L: 96, N: 0,
+    spins: null, up: null, dn: null, lf: null, rt: null,
+    t: 0, acc: new Float64Array(2 * OFF + 1), invT: 0,
+    tries: new Float64Array(2 * OFF + 1), oks: new Float64Array(2 * OFF + 1),
+    bath: 0, seed: 0
+  };
+
+  var rng = 1;
+  function seedRng(s) { rng = (s | 0) || 2463534242; }
+  function rand() {
+    rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+    return (rng >>> 0) / 4294967296;
+  }
+
+  function buildNeighbours(L) {
+    var N = L * L;
+    sim.up = new Int32Array(N); sim.dn = new Int32Array(N);
+    sim.lf = new Int32Array(N); sim.rt = new Int32Array(N);
+    for (var y = 0; y < L; y++) {
+      for (var x = 0; x < L; x++) {
+        var i = y * L + x;
+        sim.up[i] = ((y - 1 + L) % L) * L + x;
+        sim.dn[i] = ((y + 1) % L) * L + x;
+        sim.lf[i] = y * L + (x - 1 + L) % L;
+        sim.rt[i] = y * L + (x + 1) % L;
+      }
+    }
+  }
+
+  function setTemperature(ratio) {
+    sim.ratio = ratio;
+    var T = ratio * TC;
+    sim.invT = 1 / T;
+    for (var d = -OFF; d <= OFF; d++) sim.acc[d + OFF] = d <= 0 ? 1 : Math.exp(-d / T);
+    sim.tries.fill(0); sim.oks.fill(0);
+  }
+
+  function quench(seed) {
+    var L = sim.L, N = L * L;
+    sim.N = N;
+    sim.seed = seed === undefined ? ((Date.now() ^ (Math.random() * 4294967296)) >>> 0) : seed;
+    seedRng(sim.seed);
+    buildNeighbours(L);
+    var s = new Int8Array(N);
+    if (sim.mode === "magnet") {
+      for (var i = 0; i < N; i++) s[i] = rand() < 0.5 ? 1 : -1;
+    } else {
+      // Exactly round(c*N) orange atoms (+1), placed by a seeded shuffle.
+      var nUp = Math.round(sim.c * N);
+      for (var j = 0; j < N; j++) s[j] = j < nUp ? 1 : -1;
+      for (var k = N - 1; k > 0; k--) {
+        var r = (rand() * (k + 1)) | 0;
+        var tmp = s[k]; s[k] = s[r]; s[r] = tmp;
+      }
+    }
+    sim.spins = s;
+    sim.t = 0;
+    sim.bath = 0;
+    sim.tries.fill(0); sim.oks.fill(0);
+  }
+
+  function sweepMagnet() {
+    var s = sim.spins, up = sim.up, dn = sim.dn, lf = sim.lf, rt = sim.rt;
+    var acc = sim.acc, tries = sim.tries, oks = sim.oks, N = sim.N, invT = sim.invT;
+    var bath = 0;
+    for (var n = 0; n < N; n++) {
+      var i = (rand() * N) | 0;
+      var si = s[i];
+      var dE = 2 * si * (s[up[i]] + s[dn[i]] + s[lf[i]] + s[rt[i]]);
+      if (dE > 0) {
+        tries[dE + OFF]++;
+        if (rand() >= acc[dE + OFF]) continue;
+        oks[dE + OFF]++;
+      }
+      s[i] = -si;
+      bath -= dE * invT;
+    }
+    sim.bath += bath / N;
+  }
+
+  function sweepAlloy() {
+    var s = sim.spins, up = sim.up, dn = sim.dn, lf = sim.lf, rt = sim.rt;
+    var acc = sim.acc, tries = sim.tries, oks = sim.oks, N = sim.N, invT = sim.invT;
+    var bath = 0;
+    for (var n = 0; n < N; n++) {
+      var i = (rand() * N) | 0;
+      var dir = (rand() * 4) | 0;
+      var j = dir === 0 ? up[i] : dir === 1 ? dn[i] : dir === 2 ? lf[i] : rt[i];
+      var si = s[i], sj = s[j];
+      if (si === sj) continue;
+      var hi = s[up[i]] + s[dn[i]] + s[lf[i]] + s[rt[i]];
+      var hj = s[up[j]] + s[dn[j]] + s[lf[j]] + s[rt[j]];
+      // Swapping unlike neighbours = flipping both. The shared bond is
+      // unchanged, so remove its double-counted change (+4J since si*sj = -1).
+      var dE = 2 * (si * hi + sj * hj) + 4;
+      if (dE > 0) {
+        tries[dE + OFF]++;
+        if (rand() >= acc[dE + OFF]) continue;
+        oks[dE + OFF]++;
+      }
+      s[i] = sj; s[j] = si;
+      bath -= dE * invT;
+    }
+    sim.bath += bath / N;
+  }
+
+  function sweep() {
+    if (sim.mode === "magnet") sweepMagnet(); else sweepAlloy();
+    sim.t++;
+  }
+
+  // Unlike nearest-neighbour pairs on a periodic w x w grid.
+  function countBroken(a, w) {
+    var B = 0;
+    for (var y = 0; y < w; y++) {
+      var row = y * w, below = ((y + 1) % w) * w;
+      for (var x = 0; x < w; x++) {
+        var v = a[row + x];
+        if (v !== a[row + (x + 1) % w]) B++;
+        if (v !== a[below + x]) B++;
+      }
+    }
+    return B;
+  }
+
+  // Brute-force total energy (for tests): E = -J * sum over bonds s_i s_j.
+  function totalEnergy(a, w) {
+    var E = 0;
+    for (var y = 0; y < w; y++) for (var x = 0; x < w; x++) {
+      var v = a[y * w + x];
+      E -= v * a[y * w + (x + 1) % w];
+      E -= v * a[((y + 1) % w) * w + x];
+    }
+    return E;
+  }
+
+  // Camera: k x k block mean, then majority. Exact ties use a fixed
+  // checkerboard so the result is deterministic.
+  function coarsen(a, L, k, meanOut, binOut) {
+    var w = L / k, inv = 1 / (k * k);
+    for (var by = 0; by < w; by++) for (var bx = 0; bx < w; bx++) {
+      var sum = 0;
+      for (var dy = 0; dy < k; dy++) {
+        var row = (by * k + dy) * L + bx * k;
+        for (var dx = 0; dx < k; dx++) sum += a[row + dx];
+      }
+      var b = by * w + bx;
+      meanOut[b] = sum * inv;
+      binOut[b] = sum > 0 ? 1 : sum < 0 ? -1 : (((bx + by) & 1) ? 1 : -1);
+    }
+    return w;
+  }
+
+  // Lone atoms (all four neighbours the other colour) are thermal jiggles or
+  // dissolved atoms, not domains. Flip them back before measuring size.
+  function despeckle(a, out) {
+    var up = sim.up, dn = sim.dn, lf = sim.lf, rt = sim.rt;
+    for (var i = 0; i < a.length; i++) {
+      var v = a[i];
+      out[i] = (a[up[i]] === -v && a[dn[i]] === -v && a[lf[i]] === -v && a[rt[i]] === -v) ? -v : v;
+    }
+    return out;
+  }
+
+  function lengthOf(a, w) {
+    var B = countBroken(a, w);
+    return B === 0 ? w : (w * w) / B;
+  }
+
+  // ---------------- Measurement history ----------------
+  var KS = [2, 4, 8];
+  var hist;
+  var nextRecord;
+  var scratch = {};
+  function resetHistory() {
+    hist = { t: [], lTrue: [], e: [], cam: { 2: [], 4: [], 8: [] } };
+    nextRecord = 0;
+    scratch = {};
+    for (var q = 0; q < KS.length; q++) {
+      var w = sim.L / KS[q];
+      scratch[KS[q]] = { mean: new Float32Array(w * w), bin: new Int8Array(w * w) };
+    }
+  }
+  function record() {
+    var L = sim.L, N = sim.N;
+    var B = countBroken(sim.spins, L);
+    if (!scratch.clean || scratch.clean.length !== N) scratch.clean = new Int8Array(N);
+    var Bc = countBroken(despeckle(sim.spins, scratch.clean), L);
+    hist.t.push(sim.t);
+    hist.lTrue.push(Bc === 0 ? L : N / Bc);
+    hist.e.push(-2 + 2 * B / N);
+    for (var q = 0; q < KS.length; q++) {
+      var k = KS[q], sc = scratch[k];
+      var w = coarsen(sim.spins, L, k, sc.mean, sc.bin);
+      hist.cam[k].push(k * lengthOf(sc.bin, w));
+    }
+    nextRecord = sim.t < 1 ? 1 : Math.max(sim.t + 1, Math.ceil(sim.t * 1.06));
+  }
+
+  // Least-squares slope of log(l) vs log(t) over the last decade of time.
+  // Points where domains are already a sizeable fraction of the box are
+  // left out (cap), because growth there stalls for finite-size reasons.
+  function slope(ts, ls, cap) {
+    var n = ts.length;
+    if (cap) { for (var c0 = 0; c0 < n; c0++) { if (!(ls[c0] < cap)) { n = c0; break; } } }
+    if (n < 2) return NaN;
+    var tMax = ts[n - 1];
+    if (tMax < 50) return NaN;
+    var lo = tMax / 10, sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0;
+    for (var i = 0; i < n; i++) {
+      if (ts[i] < lo || ts[i] < 5 || !(ls[i] > 0)) continue;
+      var x = Math.log(ts[i]), y = Math.log(ls[i]);
+      sx += x; sy += y; sxx += x * x; sxy += x * y; m++;
+    }
+    if (m < 6) return NaN;
+    var den = m * sxx - sx * sx;
+    return den > 0 ? (m * sxy - sx * sy) / den : NaN;
+  }
+
+  // ---------------- UI state ----------------
+  var ui = { k: 4, grey: false, running: true, speedIdx: 1 };
+  var SPEEDS = [1, 3, 10, 40, Infinity];
+  var SPEED_NAMES = ["very slow", "slow", "medium", "quick", "fast"];
+  var SIZES = [64, 96, 128];
+  var $ = function (id) { return document.getElementById(id); };
+
+  var trueCanvas = $("trueCanvas"), camCanvas = $("camCanvas");
+  var tctx = trueCanvas.getContext("2d"), cctx = camCanvas.getContext("2d");
+  var tImg, cImg;
+
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  // Lattice colours are data colours and stay the same in both themes.
+  var COLORS = {
+    magnet: { up: [242, 239, 232], down: [31, 78, 121] },
+    alloy: { up: [204, 96, 33], down: [244, 239, 227] }
+  };
+
+  function setupCanvases() {
+    trueCanvas.width = sim.L; trueCanvas.height = sim.L;
+    tImg = tctx.createImageData(sim.L, sim.L);
+    var w = sim.L / ui.k;
+    camCanvas.width = w; camCanvas.height = w;
+    cImg = cctx.createImageData(w, w);
+    $("camCaption").textContent = ui.k === 1
+      ? "Camera at full resolution (same as the left)"
+      : "What a " + ui.k + "× coarser camera sees (" + w + " × " + w + " pixels)";
+  }
+
+  function paint(img, values, n, colA, colB, continuous) {
+    var d = img.data;
+    for (var i = 0; i < n; i++) {
+      var f = continuous ? (values[i] + 1) * 0.5 : (values[i] > 0 ? 1 : 0);
+      var p = i * 4;
+      d[p] = colB[0] + (colA[0] - colB[0]) * f;
+      d[p + 1] = colB[1] + (colA[1] - colB[1]) * f;
+      d[p + 2] = colB[2] + (colA[2] - colB[2]) * f;
+      d[p + 3] = 255;
+    }
+  }
+
+  var camMean, camBin;
+  function drawLattices() {
+    var col = COLORS[sim.mode];
+    paint(tImg, sim.spins, sim.N, col.up, col.down, false);
+    tctx.putImageData(tImg, 0, 0);
+    if (ui.k === 1) {
+      cctx.putImageData(tImg, 0, 0);
+      return;
+    }
+    var w = sim.L / ui.k;
+    if (!camMean || camMean.length !== w * w) { camMean = new Float32Array(w * w); camBin = new Int8Array(w * w); }
+    coarsen(sim.spins, sim.L, ui.k, camMean, camBin);
+    paint(cImg, ui.grey ? camMean : camBin, w * w, col.up, col.down, ui.grey);
+    cctx.putImageData(cImg, 0, 0);
+  }
+
+  function fmt(x, d) { return Number.isFinite(x) ? x.toFixed(d) : "—"; }
+
+  function updateReadouts() {
+    var n = hist.t.length;
+    $("oT").textContent = sim.t.toLocaleString("en-GB");
+    if (!n) return;
+    var lT = hist.lTrue[n - 1];
+    $("oE").textContent = fmt(hist.e[n - 1], 3);
+    $("oL").textContent = fmt(lT, 1);
+    var cap = sim.L / 6;
+    var nTrue = slope(hist.t, hist.lTrue, cap);
+    var boxed = false;
+    for (var bi = 0; bi < n; bi++) if (hist.lTrue[bi] >= cap) { boxed = true; break; }
+    $("oNnote").textContent = boxed
+      ? "Domains reached a sixth of the box, so the fit stops there. Use a bigger lattice for longer."
+      : "Fitted over the last tenfold stretch of time.";
+    var badge = $("oPxBadge");
+    if (ui.k === 1) {
+      $("oLc").textContent = fmt(lT, 1);
+      $("oPx").textContent = fmt(lT, 1);
+      badge.className = "badge ok"; badge.textContent = "full resolution";
+      $("oN").textContent = fmt(nTrue, 2);
+    } else {
+      var lC = hist.cam[ui.k][n - 1];
+      var px = lT / ui.k;
+      var errPct = 100 * (lC - lT) / lT;
+      $("oLc").textContent = fmt(lC, 1) + " (" + (errPct >= 0 ? "+" : "") + errPct.toFixed(0) + "%)";
+      $("oPx").textContent = fmt(px, 2);
+      if (px < 2) { badge.className = "badge warn"; badge.textContent = "under 2 px: unreliable"; }
+      else { badge.className = "badge ok"; badge.textContent = "2 px or more"; }
+      $("oN").textContent = fmt(nTrue, 2) + " / " + fmt(slope(hist.t, hist.cam[ui.k], cap), 2);
+    }
+
+    // Boltzmann factor table
+    var T = sim.ratio * TC;
+    [4, 8].forEach(function (dE) {
+      var tries = sim.tries[dE + OFF], oks = sim.oks[dE + OFF];
+      $("b" + dE + "p").textContent = Math.exp(-dE / T).toPrecision(3);
+      $("b" + dE + "m").textContent = tries > 0 ? (oks / tries).toPrecision(3) : "—";
+      $("b" + dE + "n").textContent = tries.toLocaleString("en-GB");
+    });
+
+    // Entropy bookkeeping. The random start is the most disordered state
+    // available, so the lattice can have lost at most its starting entropy.
+    var c = sim.mode === "magnet" ? 0.5 : sim.c;
+    var s0 = -(c * Math.log(c) + (1 - c) * Math.log(1 - c));
+    var surr = sim.bath;
+    $("sSurr").textContent = "+" + fmt(surr, 3);
+    $("sSys").textContent = "−" + fmt(s0, 3);
+    $("sTot").textContent = (surr - s0 >= 0 ? "+" : "") + fmt(surr - s0, 3);
+    $("sVerdict").textContent = surr - s0 > 0
+      ? "Heat out already outweighs any possible loss of order: total entropy has gone up."
+      : "Not enough heat out yet to prove it from this bound alone. That does not mean the second law fails.";
+  }
+
+  // ---------------- Charts (plain canvas, no libraries) ----------------
+  function prepChart(cv) {
+    var dpr = window.devicePixelRatio || 1;
+    var r = cv.getBoundingClientRect();
+    var w = Math.max(200, Math.round(r.width)), h = Math.max(150, Math.round(r.height));
+    if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    var g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    return { g: g, w: w, h: h };
+  }
+
+  function axes(c, xr, yr, ylog, yticks, ylabel) {
+    var g = c.g, m = { l: 44, r: 10, t: 8, b: 30 };
+    var pw = c.w - m.l - m.r, ph = c.h - m.t - m.b;
+    var lx0 = Math.log10(xr[0]), lx1 = Math.log10(xr[1]);
+    var X = function (t) { return m.l + (Math.log10(t) - lx0) / (lx1 - lx0) * pw; };
+    var Y = ylog
+      ? function (v) { return m.t + ph - (Math.log10(v) - Math.log10(yr[0])) / (Math.log10(yr[1]) - Math.log10(yr[0])) * ph; }
+      : function (v) { return m.t + ph - (v - yr[0]) / (yr[1] - yr[0]) * ph; };
+    g.font = "11px -apple-system, Segoe UI, Roboto, sans-serif";
+    g.strokeStyle = cssVar("--plot-grid"); g.fillStyle = cssVar("--muted"); g.lineWidth = 1;
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (var e = Math.ceil(lx0); e <= Math.floor(lx1); e++) {
+      var x = X(Math.pow(10, e));
+      g.beginPath(); g.moveTo(x, m.t); g.lineTo(x, m.t + ph); g.stroke();
+      g.fillText(e === 0 ? "1" : e === 1 ? "10" : "10" + superscript(e), x, m.t + ph + 4);
+    }
+    g.textAlign = "right"; g.textBaseline = "middle";
+    yticks.forEach(function (v) {
+      if (v < yr[0] || v > yr[1]) return;
+      var y = Y(v);
+      g.beginPath(); g.moveTo(m.l, y); g.lineTo(m.l + pw, y); g.stroke();
+      g.fillText(String(v), m.l - 5, y);
+    });
+    g.textAlign = "center"; g.textBaseline = "bottom";
+    g.fillText("time (sweeps)", m.l + pw / 2, c.h);
+    g.save(); g.translate(11, m.t + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = "middle";
+    g.fillText(ylabel, 0, 0); g.restore();
+    return { X: X, Y: Y, m: m, pw: pw, ph: ph };
+  }
+
+  function superscript(n) {
+    var map = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻" };
+    return String(n).split("").map(function (ch) { return map[ch] || ch; }).join("");
+  }
+
+  function line(g, ax, ts, vs, color, width, dash) {
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash || []);
+    g.beginPath();
+    var started = false;
+    for (var i = 0; i < ts.length; i++) {
+      if (ts[i] < 1 || !(vs[i] > 0 || !ax.ylog)) continue;
+      var x = ax.X(ts[i]), y = ax.Y(vs[i]);
+      if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y);
+    }
+    g.stroke(); g.setLineDash([]);
+  }
+
+  function xRange() {
+    var tMax = hist.t.length ? hist.t[hist.t.length - 1] : 1;
+    return [1, Math.pow(10, Math.max(3, Math.ceil(Math.log10(Math.max(10, tMax * 1.15)))))];
+  }
+
+  function drawGrowth() {
+    var c = prepChart($("growthChart")), g = c.g;
+    var yr = [0.8, sim.L / 2];
+    var ax = axes(c, xRange(), yr, true, [1, 2, 5, 10, 20, 50], "domain size (atoms)");
+    ax.ylog = true;
+    // Shade where a camera pixel is more than half a domain.
+    if (ui.k > 1) {
+      var yb = ax.Y(Math.min(2 * ui.k, yr[1]));
+      g.fillStyle = cssVar("--plot-band");
+      g.fillRect(ax.m.l, yb, ax.pw, ax.m.t + ax.ph - yb);
+    }
+    g.save(); g.beginPath(); g.rect(ax.m.l, ax.m.t, ax.pw, ax.ph); g.clip();
+    var n = hist.t.length;
+    // Guide slopes through the latest true point, one decade back.
+    if (n && hist.t[n - 1] >= 20) {
+      var t1 = hist.t[n - 1], l1 = hist.lTrue[n - 1], t0 = t1 / 10;
+      [[0.5, "½"], [1 / 3, "⅓"]].forEach(function (p) {
+        var l0 = l1 * Math.pow(t0 / t1, p[0]);
+        g.strokeStyle = cssVar("--plot-guide"); g.lineWidth = 1; g.setLineDash([4, 4]);
+        g.beginPath(); g.moveTo(ax.X(t0), ax.Y(l0)); g.lineTo(ax.X(t1), ax.Y(l1)); g.stroke();
+        g.setLineDash([]); g.fillStyle = cssVar("--plot-guide");
+        g.textAlign = "right"; g.textBaseline = "middle"; g.font = "12px -apple-system, Segoe UI, sans-serif";
+        g.fillText(p[1], ax.X(t0) - 3, ax.Y(l0));
+      });
+    }
+    if (ui.k > 1) line(g, ax, hist.t, hist.cam[ui.k], cssVar("--plot-cam"), 2, [6, 3]);
+    line(g, ax, hist.t, hist.lTrue, cssVar("--plot-true"), 2);
+    g.restore();
+    $("legCam").style.display = ui.k > 1 ? "" : "none";
+  }
+
+  function drawEnergy() {
+    var c = prepChart($("energyChart"));
+    var ax = axes(c, xRange(), [-2.05, 0.25], false, [-2, -1.5, -1, -0.5, 0], "energy per atom (J)");
+    ax.ylog = false;
+    var g = c.g;
+    g.save(); g.beginPath(); g.rect(ax.m.l, ax.m.t, ax.pw, ax.ph); g.clip();
+    line(g, ax, hist.t, hist.e, cssVar("--plot-true"), 2);
+    g.restore();
+  }
+
+  // ---------------- Main loop ----------------
+  var lastChart = 0;
+  function advance(maxSweeps, budgetMs) {
+    var t0 = performance.now();
+    for (var n = 0; n < maxSweeps; n++) {
+      sweep();
+      if (sim.t >= nextRecord) record();
+      if (performance.now() - t0 > budgetMs) break;
+    }
+  }
+
+  function frame(now) {
+    if (ui.running) advance(SPEEDS[ui.speedIdx], 22);
+    drawLattices();
+    updateReadouts();
+    if (now - lastChart > 120) { drawGrowth(); drawEnergy(); lastChart = now; }
+    requestAnimationFrame(frame);
+  }
+
+  function restart() {
+    quench();
+    setTemperature(sim.ratio);
+    resetHistory();
+    record();
+    setupCanvases();
+    drawLattices(); updateReadouts(); drawGrowth(); drawEnergy();
+  }
+
+  // ---------------- Controls ----------------
+  function setSpeed(idx) {
+    ui.speedIdx = idx;
+    $("speedSel").value = String(idx);
+    $("speedVal").textContent = SPEED_NAMES[idx];
+  }
+  function setMode(mode) {
+    // Magnets coarsen fast, alloys slowly: pick a watchable default speed.
+    if (mode !== sim.mode || !sim.spins) setSpeed(mode === "magnet" ? 1 : 4);
+    sim.mode = mode;
+    $("modeMagnet").setAttribute("aria-pressed", mode === "magnet");
+    $("modeAlloy").setAttribute("aria-pressed", mode === "alloy");
+    $("cControl").style.opacity = mode === "alloy" ? "1" : "0.45";
+    $("cSlider").disabled = mode !== "alloy";
+    $("modeHint").textContent = mode === "magnet"
+      ? "Each atom's magnetic spin can flip up or down. The amount of each colour can change."
+      : "Two kinds of atom swap places with a neighbour. The amount of each colour is fixed.";
+  }
+  function setK(k) {
+    ui.k = k;
+    document.querySelectorAll("[data-k]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(Number(b.getAttribute("data-k")) === k));
+    });
+    setupCanvases();
+    drawLattices(); updateReadouts(); drawGrowth();
+  }
+  function setRatio(r) {
+    $("tSlider").value = String(r);
+    $("tVal").textContent = r.toFixed(2);
+    setTemperature(r);
+  }
+  function setRunning(on) {
+    ui.running = on;
+    $("pauseBtn").textContent = on ? "Pause" : "Play";
+  }
+
+  $("modeMagnet").addEventListener("click", function () { setMode("magnet"); restart(); });
+  $("modeAlloy").addEventListener("click", function () { setMode("alloy"); restart(); });
+  $("tSlider").addEventListener("input", function (e) { setRatio(parseFloat(e.target.value)); });
+  $("cSlider").addEventListener("input", function (e) {
+    sim.c = parseFloat(e.target.value); $("cVal").textContent = sim.c.toFixed(2);
+  });
+  $("sizeSel").addEventListener("input", function (e) {
+    sim.L = SIZES[Number(e.target.value)];
+    $("sizeVal").textContent = sim.L + " × " + sim.L;
+    e.target.setAttribute("aria-valuetext", sim.L + " by " + sim.L);
+    restart();
+  });
+  $("speedSel").addEventListener("input", function (e) { setSpeed(Number(e.target.value)); });
+  $("quenchBtn").addEventListener("click", function () { restart(); setRunning(true); });
+  $("pauseBtn").addEventListener("click", function () { setRunning(!ui.running); });
+  $("stepBtn").addEventListener("click", function () {
+    setRunning(false); advance(1, 1000); drawLattices(); updateReadouts(); drawGrowth(); drawEnergy();
+  });
+  document.querySelectorAll("[data-k]").forEach(function (b) {
+    b.addEventListener("click", function () { setK(Number(b.getAttribute("data-k"))); });
+  });
+  $("greyBox").addEventListener("change", function (e) { ui.grey = e.target.checked; drawLattices(); });
+  document.querySelectorAll("[data-setup]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var p = b.getAttribute("data-setup").split(",");
+      setMode(p[0]);
+      setRatio(parseFloat(p[1]));
+      sim.c = parseFloat(p[2]); $("cSlider").value = p[2]; $("cVal").textContent = sim.c.toFixed(2);
+      ui.k = Number(p[3]);
+      restart();
+      setK(ui.k);
+      setRunning(true);
+      trueCanvas.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  });
+  $("themeBtn").addEventListener("click", function () {
+    var root = document.documentElement;
+    var dark = root.getAttribute("data-theme")
+      ? root.getAttribute("data-theme") === "dark"
+      : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+    try { localStorage.setItem("dgl-theme", root.getAttribute("data-theme")); } catch (err) { /* storage blocked */ }
+    drawGrowth(); drawEnergy();
+  });
+  try {
+    var saved = localStorage.getItem("dgl-theme");
+    if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+  } catch (err) { /* storage blocked */ }
+  window.addEventListener("resize", function () { drawGrowth(); drawEnergy(); });
+
+  // Hooks for the automated tests in teaching/tests/.
+  window.DomainLab = {
+    TC: TC, sim: sim, quench: quench, setTemperature: setTemperature, setMode: setMode,
+    sweep: sweep, countBroken: countBroken, despeckle: despeckle, totalEnergy: totalEnergy, coarsen: coarsen,
+    slope: slope, history: function () { return hist; }, seedRng: seedRng, rand: rand,
+    setRunning: setRunning, restart: restart, record: record, resetHistory: resetHistory
+  };
+
+  setMode("magnet");
+  setRatio(0.6);
+  restart();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
